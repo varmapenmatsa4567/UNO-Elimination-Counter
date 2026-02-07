@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UNO Score Counter</title>
+
+<style>
+:root{
+  --primary:#ff5252;
+  --dark:#222;
+  --light:#f5f5f5;
+}
+
+body{
+  margin:0;
+  font-family:Arial, sans-serif;
+  background:#fafafa;
+}
+
+.container{
+  max-width:900px;
+  margin:auto;
+  padding:16px;
+}
+
+h1,h2{
+  text-align:center;
+}
+
+input,button{
+  padding:10px;
+  width:100%;
+  margin:6px 0;
+  font-size:16px;
+}
+
+button{
+  background:var(--primary);
+  border:none;
+  color:white;
+  border-radius:6px;
+}
+
+.secondary{
+  background:#333;
+}
+
+.hidden{
+  display:none;
+}
+
+/* TABLE */
+.table-wrapper{
+  overflow-x:auto;
+}
+
+table{
+  width:100%;
+  border-collapse:collapse;
+  background:white;
+}
+
+th,td{
+  border:1px solid #ddd;
+  padding:10px;
+  text-align:center;
+}
+
+th{
+  background:#333;
+  color:white;
+}
+
+tfoot td{
+  background:#fff3cd;
+  font-weight:bold;
+  border-top:3px solid #ffb300;
+}
+
+/* FAB */
+.fab{
+  position:fixed;
+  bottom:20px;
+  right:20px;
+  width:60px;
+  height:60px;
+  border-radius:50%;
+  font-size:32px;
+  background:var(--primary);
+  color:white;
+  border:none;
+  box-shadow:0 4px 10px rgba(0,0,0,0.3);
+}
+
+/* NEW GAME BUTTON */
+.new-game{
+  position:fixed;
+  bottom:20px;
+  left:20px;
+  width:120px;
+  height:50px;
+  border-radius:25px;
+}
+
+@media(max-width:600px){
+  th,td{
+    padding:8px;
+    font-size:14px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>UNO Score Counter</h1>
+
+<!-- SETUP -->
+<div id="setup">
+
+<h2>Game Setup</h2>
+
+<label>Number of Players</label>
+<input type="number" id="playerCount" min="2" max="10">
+
+<div id="playerInputs"></div>
+
+<label>Elimination Score Limit</label>
+<input type="number" id="limit">
+
+<button onclick="startGame()">Start Game</button>
+
+</div>
+
+<!-- GAME -->
+<div id="game" class="hidden">
+
+<h2>Scoreboard</h2>
+
+<div class="table-wrapper">
+<table id="scoreTable"></table>
+</div>
+
+</div>
+
+</div>
+
+<button class="fab hidden" id="addRoundBtn" onclick="addRound()">+</button>
+<button class="new-game secondary hidden" id="newGameBtn" onclick="newGame()">New Game</button>
+
+<script>
+let players=[];
+let totals=[];
+let rounds=[];
+let limitValue=0;
+
+/* ---------- STORAGE ---------- */
+
+function saveGame(){
+  localStorage.setItem("unoGame",JSON.stringify({
+    players, totals, rounds, limitValue
+  }));
+}
+
+function loadGame(){
+  let data=localStorage.getItem("unoGame");
+  if(!data) return;
+
+  let game=JSON.parse(data);
+  players=game.players;
+  totals=game.totals;
+  rounds=game.rounds;
+  limitValue=game.limitValue;
+
+  document.getElementById("setup").classList.add("hidden");
+  document.getElementById("game").classList.remove("hidden");
+  document.getElementById("addRoundBtn").classList.remove("hidden");
+  document.getElementById("newGameBtn").classList.remove("hidden");
+
+  rebuildTableFromStorage();
+}
+
+window.onload=loadGame;
+
+/* ---------- SETUP ---------- */
+
+document.getElementById("playerCount").addEventListener("input",function(){
+  let c=parseInt(this.value);
+  let div=document.getElementById("playerInputs");
+  div.innerHTML="";
+  for(let i=0;i<c;i++){
+    div.innerHTML+=`<input placeholder="Player ${i+1}" id="p${i}">`;
+  }
+});
+
+function startGame(){
+  let count=document.getElementById("playerCount").value;
+  limitValue=parseInt(document.getElementById("limit").value);
+  if(!count||!limitValue) return alert("Fill all fields");
+
+  players=[];
+  totals=[];
+  rounds=[];
+
+  for(let i=0;i<count;i++){
+    players.push(document.getElementById("p"+i).value||"Player "+(i+1));
+    totals.push(0);
+  }
+
+  buildTable();
+
+  document.getElementById("setup").classList.add("hidden");
+  document.getElementById("game").classList.remove("hidden");
+  document.getElementById("addRoundBtn").classList.remove("hidden");
+  document.getElementById("newGameBtn").classList.remove("hidden");
+
+  saveGame();
+}
+
+/* ---------- TABLE ---------- */
+
+function buildTable(){
+  let t=document.getElementById("scoreTable");
+  t.innerHTML="";
+
+  let h="<tr><th>Round</th>";
+  players.forEach(p=>h+=`<th>${p}</th>`);
+  h+="</tr>";
+  t.innerHTML+=h;
+
+  let f="<tfoot><tr><td>Total</td>";
+  players.forEach((p,i)=>f+=`<td id="total${i}">0</td>`);
+  f+="</tr></tfoot>";
+  t.innerHTML+=f;
+}
+
+function rebuildTableFromStorage(){
+  buildTable();
+
+  rounds.forEach((scores,idx)=>{
+    let row=scoreTable.insertRow(scoreTable.rows.length-1);
+    row.insertCell(0).innerText=idx+1;
+    scores.forEach(s=>{
+      row.insertCell().innerText=s;
+    });
+  });
+
+  totals.forEach((t,i)=>{
+    document.getElementById("total"+i).innerText=t;
+  });
+}
+
+/* ---------- GAMEPLAY ---------- */
+
+function addRound(){
+  let scores=[];
+
+  for(let i=0;i<players.length;i++){
+    let v=parseInt(prompt(`Score for ${players[i]}`,0))||0;
+    scores.push(v);
+    totals[i]+=v;
+  }
+
+  rounds.push(scores);
+
+  let row=scoreTable.insertRow(scoreTable.rows.length-1);
+  row.insertCell(0).innerText=rounds.length;
+  scores.forEach(s=>row.insertCell().innerText=s);
+
+  removeEliminated();
+  updateTotals();
+  saveGame();
+  checkWinner();
+}
+
+function updateTotals(){
+  totals.forEach((t,i)=>{
+    let td=document.getElementById("total"+i);
+    if(td) td.innerText=t;
+  });
+}
+
+function removeEliminated(){
+  for(let i=players.length-1;i>=0;i--){
+    if(totals[i]>=limitValue){
+      players.splice(i,1);
+      totals.splice(i,1);
+
+      for(let r=0;r<scoreTable.rows.length;r++){
+        scoreTable.rows[r].deleteCell(i+1);
+      }
+    }
+  }
+}
+
+function checkWinner(){
+  if(players.length===1){
+    alert("🏆 Winner: "+players[0]);
+    addRoundBtn.classList.add("hidden");
+  }
+}
+
+/* ---------- NEW GAME ---------- */
+
+function newGame(){
+  if(!confirm("Start new game? Current game will be erased.")) return;
+  localStorage.removeItem("unoGame");
+  location.reload();
+}
+</script>
+
+</body>
+</html>
